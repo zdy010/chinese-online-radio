@@ -70,10 +70,12 @@ import com.radio.chinese.ui.common.SurfaceTab
 import com.radio.chinese.ui.common.TvNineKeySearchDialog
 import com.radio.chinese.ui.common.TvSearchEntry
 import com.radio.chinese.ui.common.focusRing
+import com.radio.chinese.ui.common.RevealCurrentStationOnSwitch
 import com.radio.chinese.ui.theme.isTvSurface
 import com.radio.chinese.ui.common.SurfaceTabBar
 import com.radio.chinese.ui.common.rememberNowPlaying
 import com.radio.chinese.ui.home.StationListItem
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import com.radio.chinese.ui.theme.Dimens
 import com.radio.chinese.ui.theme.canHostRail
 import com.radio.chinese.ui.theme.isCarSurface
@@ -687,8 +689,10 @@ private fun StationGrid(
     onFavoriteClick: (String) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val gridState = rememberLazyGridState()
     LazyVerticalGrid(
         columns = if (isCarSurface()) GridCells.Adaptive(300.dp) else GridCells.Fixed(1),
+        state = gridState,
         modifier = modifier.fillMaxSize(),
         contentPadding = PaddingValues(Dimens.ScreenPadding),
         verticalArrangement = Arrangement.spacedBy(Dimens.GapMedium),
@@ -697,7 +701,7 @@ private fun StationGrid(
         items(stations, key = { it.id }) { station ->
             StationListItem(
                 station = station,
-                isPlaying = nowPlaying.matches(station),
+                isCurrent = nowPlaying.matches(station),
                 isFavorite = station.id in favoriteIds,
                 onClick = { onRowClick(station) },
                 onFavoriteClick = { onFavoriteClick(station.id) },
@@ -705,6 +709,12 @@ private fun StationGrid(
             )
         }
     }
+    // iptv 页注册了切台基准，滚轮切到屏外频道时同样要把焦点行滚出来（与电台列表同款）
+    RevealCurrentStationOnSwitch(
+        currentStationId = nowPlaying.stationId,
+        stations = stations,
+        gridState = gridState,
+    )
 }
 
 @Composable

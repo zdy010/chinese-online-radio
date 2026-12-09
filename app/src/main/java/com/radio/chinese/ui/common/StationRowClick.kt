@@ -7,10 +7,16 @@ import androidx.media3.common.Player
 import com.radio.chinese.domain.model.RadioStation
 import com.radio.chinese.service.PlayerManager
 
-/** 当前在放哪个台、是否在放。列表行用它决定波浪标记与点击语义。 */
-class NowPlayingState(val stationId: String?, val isPlaying: Boolean) {
-    /** 该行是否就是正在播放的行（波浪标记的判据）。成员函数而非扩展：调用方不必多记一个 import。 */
-    fun matches(station: RadioStation): Boolean = station.id == stationId && isPlaying
+/** 当前在放哪个台、是否在放、是否在缓冲。列表行用它决定焦点高亮、波浪标记与点击语义。 */
+class NowPlayingState(val stationId: String?, val isPlaying: Boolean, val isBuffering: Boolean) {
+    /**
+     * 该行是否就是「焦点」行。**切台即点亮**：只要在放或在缓冲（起播链路从切台那一刻
+     * 就是 BUFFERING，见 PlayerManager.playStation）就返回 true，不等起播成功——
+     * 车机滚轮切台后高亮必须先落到新台行，用户才知道切到哪了；等 READY 才亮会把
+     * 焦点留在上一个台上好几秒。暂停（READY 但没在放）和全部源失败（IDLE）不亮，
+     * 维持「暂停后高亮不残留」的原设计。
+     */
+    fun matches(station: RadioStation): Boolean = station.id == stationId && (isPlaying || isBuffering)
 }
 
 /**
@@ -23,7 +29,8 @@ class NowPlayingState(val stationId: String?, val isPlaying: Boolean) {
 fun rememberNowPlaying(playerManager: PlayerManager): NowPlayingState {
     val station by playerManager.currentStation.collectAsState()
     val playing by playerManager.isPlaying.collectAsState()
-    return NowPlayingState(station?.id, playing)
+    val state by playerManager.playbackState.collectAsState()
+    return NowPlayingState(station?.id, playing, state == Player.STATE_BUFFERING)
 }
 
 /**

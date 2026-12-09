@@ -3,9 +3,11 @@ package com.radio.chinese.ui.radio
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items as gridItems
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Search
@@ -16,6 +18,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.radio.chinese.domain.model.RadioStation
 import com.radio.chinese.ui.common.EmptyState
+import com.radio.chinese.ui.common.RevealCurrentStationOnSwitch
 import com.radio.chinese.ui.common.rememberNowPlaying
 import com.radio.chinese.ui.common.rememberStationRowOnClick
 import com.radio.chinese.ui.home.HomeViewModel
@@ -61,16 +64,28 @@ fun RadioRecentTab(
         // 结果最近页看不到 EPG、封面、收藏和可用性评分，用户以为「EPG 没做」
         StationListItem(
             station = station,
-            isPlaying = nowPlaying.matches(station),
+            isCurrent = nowPlaying.matches(station),
             isFavorite = uiState.favoriteIds.contains(station.id),
             onClick = { onRowClick(station) },
             onFavoriteClick = { viewModel.toggleFavorite(station.id) },
         )
     }
 
-    if (isCarSurface()) {
+    // 焦点节目自动滚入视野：滚轮切到屏外的台时把那行滚出来（车机网格/手机单列同款）
+    val car = isCarSurface()
+    val gridState = rememberLazyGridState()
+    val listState = rememberLazyListState()
+    RevealCurrentStationOnSwitch(
+        currentStationId = nowPlaying.stationId,
+        stations = filtered,
+        gridState = if (car) gridState else null,
+        listState = if (car) null else listState,
+    )
+
+    if (car) {
         LazyVerticalGrid(
             columns = GridCells.Adaptive(minSize = 300.dp),
+            state = gridState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = padding,
             horizontalArrangement = gap,
@@ -80,6 +95,7 @@ fun RadioRecentTab(
         }
     } else {
         LazyColumn(
+            state = listState,
             modifier = Modifier.fillMaxSize(),
             contentPadding = padding,
             verticalArrangement = gap

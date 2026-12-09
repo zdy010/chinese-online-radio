@@ -12,10 +12,12 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items as gridItems
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -52,6 +54,8 @@ import com.radio.chinese.ui.common.LocalEpgInline
 import com.radio.chinese.ui.common.focusRingVisual
 import com.radio.chinese.ui.common.NowPlayingWave
 import com.radio.chinese.ui.common.playabilityNameColor
+import com.radio.chinese.ui.common.RevealCurrentStationOnSwitch
+import com.radio.chinese.ui.common.rememberNowPlaying
 import com.radio.chinese.ui.common.rememberStationRowOnClick
 import com.radio.chinese.ui.common.SectionHeader
 import com.radio.chinese.ui.common.StatusChip
@@ -76,8 +80,8 @@ fun HomeScreen(
 ) {
     val uiState by viewModel.uiState.collectAsState()
     // EPG 状态改由 RadioPagerHost 通过 LocalEpgInline 提供，这里不再各自订阅
-    val currentStation by viewModel.playerManager.currentStation.collectAsState()
-    val isPlaying by viewModel.playerManager.isPlaying.collectAsState()
+    // 行高亮统一走 rememberNowPlaying.matches：在放或在缓冲都点亮（切台即亮，不等起播成功）
+    val nowPlaying = rememberNowPlaying(viewModel.playerManager)
     // 长按电台弹出的管理菜单（与节目源管理页同一套交互），方便随时编辑
     var actionStation by remember { mutableStateOf<RadioStation?>(null) }
     // 行点击统一语义：点非当前台只起播并留在列表，点当前台才进播放页
@@ -137,7 +141,7 @@ fun HomeScreen(
                     val cell: @Composable (RadioStation) -> Unit = { station ->
                         StationListItem(
                             station = station,
-                            isPlaying = currentStation?.id == station.id && isPlaying,
+                            isCurrent = nowPlaying.matches(station),
                             isFavorite = uiState.favoriteIds.contains(station.id),
                             onClick = { onRowClick(station) },
                             onFavoriteClick = { viewModel.toggleFavorite(station.id) },
@@ -156,10 +160,30 @@ fun HomeScreen(
                     }
                     val hasStationResults = uiState.filteredStations.isNotEmpty()
 
-                    if (isCarSurface()) {
+                    // 焦点节目自动滚入视野：滚轮/媒体键切到屏外的台时把那行滚出来，
+                    // 否则用户看不到焦点，就不知道当前播的是什么。电台行前面有「节目」
+                    // 搜索结果分区，先算出电台区在列表里的起始偏移（车机网格/手机单列结构相同）。
+                    val car = isCarSurface()
+                    val gridState = rememberLazyGridState()
+                    val listState = rememberLazyListState()
+                    val stationOffset = when {
+                        programs.isEmpty() -> 0
+                        hasStationResults -> programs.size + 2   // 节目头 + 节目行们 + 电台头
+                        else -> programs.size + 1                // 节目头 + 节目行们
+                    }
+                    RevealCurrentStationOnSwitch(
+                        currentStationId = nowPlaying.stationId,
+                        stations = uiState.filteredStations,
+                        stationOffset = stationOffset,
+                        gridState = if (car) gridState else null,
+                        listState = if (car) null else listState,
+                    )
+
+                    if (car) {
                         // 横屏单列会把一半宽度浪费掉；Adaptive 让列数跟着分辨率与 density 自适配
                         LazyVerticalGrid(
                             columns = GridCells.Adaptive(minSize = 300.dp),
+                            state = gridState,
                             contentPadding = listPadding,
                             horizontalArrangement = gap,
                             verticalArrangement = gap
@@ -188,7 +212,7 @@ fun HomeScreen(
                             gridItems(uiState.filteredStations, key = { it.id }) { station -> cell(station) }
                         }
                     } else {
-                        LazyColumn(contentPadding = listPadding, verticalArrangement = gap) {
+                        LazyColumn(state = listState, contentPadding = listPadding, verticalArrangement = gap) {
                             if (programs.isNotEmpty()) {
                                 item(key = "program-header") { SectionHeader(title = "节目") }
                                 items(
@@ -331,7 +355,8 @@ private fun ProgramResultCard(
 @Composable
 fun StationListItem(
     station: RadioStation,
-    isPlaying: Boolean,
+    /** 是否「焦点行」：在放或在缓冲中（切台即亮），由 NowPlayingState.matches 判定 */
+    isCurrent: Boolean,
     isFavorite: Boolean,
     onClick: () -> Unit,
     onFavoriteClick: () -> Unit,
@@ -382,12 +407,16 @@ fun StationListItem(
                 borderWidth = if (tv) 10.dp else 6.dp,
             )
             .then(itemModifier),
-        // 当前播放的行加主色描边：列表里只有一个小波浪标记不够扎眼，用户翻到别的
-        // 页签再回来就「不知道播到哪了」。描边随 isPlaying 出现/消失，暂停后不残留。
-        border = if (isPlaying) BorderStroke(
-            width = if (isCarSurface() || tv) 2.dp else 1.dp,
+        // 当前播放（含缓冲中）的行是「焦点」行：车机实测 2dp 细描边隔着屏幕看不出来，
+        // 加粗到 3dp 并整块铺 primaryContainer 底色，与非焦点行的表面色拉开对比。
+        // 随 matches 出现/消失：暂停（READY 未播放）和全部源失败（IDLE）不残留。
+        border = if (isCurrent) BorderStroke(
+            width = if (isCarSurface() || tv) 3.dp else 2.dp,
             color = MaterialTheme.colorScheme.primary
         ) else null,
+        colors = if (isCurrent) CardDefaults.cardColors(
+            containerColor = MaterialTheme.colorScheme.primaryContainer
+        ) else CardDefaults.cardColors(),
         shape = MaterialTheme.shapes.medium
     ) {
         Column {
@@ -446,7 +475,7 @@ fun StationListItem(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false)
                     )
-                    if (isPlaying) {
+                    if (isCurrent) {
                         Spacer(modifier = Modifier.width(Dimens.GapSmall))
                         // 四根错相跳动的彩条：静态 GraphicEq 图标既不像「在响」也不够扎眼
                         NowPlayingWave(size = Dimens.IconMedium)
@@ -494,9 +523,9 @@ fun StationListItem(
                         // 滚动只给正在播放的行：以前所有带节目单的行都在滚，满屏乱动，
                         // 反而把「哪一行真的在响」盖住了。未播放的行静态单行省略，
                         // 颜色退回次要色，把注意力让给在播的那一行
-                        enabled = isPlaying,
+                        enabled = isCurrent,
                         style = MaterialTheme.typography.bodySmall.copy(
-                            color = if (isPlaying) MaterialTheme.colorScheme.primary
+                            color = if (isCurrent) MaterialTheme.colorScheme.primary
                             else MaterialTheme.colorScheme.onSurfaceVariant
                         ),
                         modifier = Modifier.padding(top = Dimens.GapTiny)

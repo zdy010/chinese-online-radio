@@ -3,9 +3,11 @@ package com.radio.chinese.ui.favorites
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items as gridItems
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Favorite
@@ -26,6 +28,8 @@ import com.radio.chinese.ui.common.EmptyState
 import com.radio.chinese.ui.common.LoadingState
 import com.radio.chinese.ui.common.NestedWindowInsets
 import com.radio.chinese.ui.common.StationActionDialog
+import com.radio.chinese.ui.common.RevealCurrentStationOnSwitch
+import com.radio.chinese.ui.common.rememberNowPlaying
 import com.radio.chinese.ui.common.rememberStationRowOnClick
 import com.radio.chinese.ui.home.StationListItem
 import com.radio.chinese.ui.theme.Dimens
@@ -126,8 +130,8 @@ fun FavoritesScreen(
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val filteredStations = uiState.favoriteStations.filter { searchQuery.isBlank() || it.name.contains(searchQuery, ignoreCase = true) }
-    val currentStation by viewModel.playerManager.currentStation.collectAsState()
-    val isPlaying by viewModel.playerManager.isPlaying.collectAsState()
+    // 行高亮统一走 rememberNowPlaying.matches：在放或在缓冲都点亮（切台即亮，不等起播成功）
+    val nowPlaying = rememberNowPlaying(viewModel.playerManager)
     // 与首页同一套行点击语义：点非当前台只起播并留在列表
     val onRowClick = rememberStationRowOnClick(viewModel.playerManager, onNavigateToPlayer)
     // 与其他筛选页一致的屏蔽入口：长按行弹动作菜单（用户实测问题 4）
@@ -178,16 +182,27 @@ fun FavoritesScreen(
                 val cell: @Composable (RadioStation) -> Unit = { station ->
                     StationListItem(
                         station = station,
-                        isPlaying = currentStation?.id == station.id && isPlaying,
+                        isCurrent = nowPlaying.matches(station),
                         isFavorite = true,
                         onClick = { onRowClick(station) },
                         onFavoriteClick = { viewModel.removeFavorite(station.id) },
                         onLongClick = { actionStation = station },
                     )
                 }
-                if (isCarSurface()) {
+                // 焦点节目自动滚入视野：滚轮切到屏外的台时把那行滚出来
+                val car = isCarSurface()
+                val gridState = rememberLazyGridState()
+                val listState = rememberLazyListState()
+                RevealCurrentStationOnSwitch(
+                    currentStationId = nowPlaying.stationId,
+                    stations = filteredStations,
+                    gridState = if (car) gridState else null,
+                    listState = if (car) null else listState,
+                )
+                if (car) {
                     LazyVerticalGrid(
                         columns = GridCells.Adaptive(minSize = 300.dp),
+                        state = gridState,
                         modifier = m,
                         contentPadding = padding,
                         horizontalArrangement = gap,
@@ -196,7 +211,12 @@ fun FavoritesScreen(
                         gridItems(filteredStations, key = { it.id }) { station -> cell(station) }
                     }
                 } else {
-                    LazyColumn(modifier = m, contentPadding = padding, verticalArrangement = gap) {
+                    LazyColumn(
+                        state = listState,
+                        modifier = m,
+                        contentPadding = padding,
+                        verticalArrangement = gap
+                    ) {
                         items(filteredStations, key = { it.id }) { station -> cell(station) }
                     }
                 }

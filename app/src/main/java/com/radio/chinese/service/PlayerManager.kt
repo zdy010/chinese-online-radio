@@ -413,6 +413,10 @@ class PlayerManager @Inject constructor(
         _currentStation.value = station
         _error.value = null
         _status.value = null
+        // 焦点先行：立刻拨到 BUFFERING。选源（rotationEngine.initialize）是异步的，
+        // 不拨的话旧台的状态（READY/暂停）会残留到选源完成，列表高亮在「在放或缓冲中」
+        // 判据下出现几秒空窗，用户不知道切到哪了；迷你条的「缓冲中…」同样立刻可见。
+        _playbackState.value = Player.STATE_BUFFERING
 
         // 加载该电台的排序节目源
         scope.launch {

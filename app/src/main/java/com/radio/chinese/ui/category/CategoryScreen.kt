@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
@@ -30,6 +31,8 @@ import com.radio.chinese.ui.home.StationListItem
 import com.radio.chinese.ui.common.EmptyState
 import com.radio.chinese.ui.common.LoadingState
 import com.radio.chinese.ui.common.NestedWindowInsets
+import com.radio.chinese.ui.common.RevealCurrentStationOnSwitch
+import com.radio.chinese.ui.common.rememberNowPlaying
 import com.radio.chinese.ui.theme.Dimens
 import com.radio.chinese.ui.theme.isCarSurface
 
@@ -126,10 +129,17 @@ fun CategoryScreen(
             // （以前这里只比台名，于是分类页搜「豫剧」「英国」都搜不到）
             val stations = com.radio.chinese.domain.model.StationFilter
                 .apply(uiState.stations, selectedCategory, searchQuery)
-            val currentStation by viewModel.playerManager.currentStation.collectAsState()
-            val isPlaying by viewModel.playerManager.isPlaying.collectAsState()
+            // 行高亮统一走 rememberNowPlaying.matches：在放或在缓冲都点亮（切台即亮，不等起播成功）
+            val nowPlaying = rememberNowPlaying(viewModel.playerManager)
             // 与首页同一套行点击语义
             val onRowClick = rememberStationRowOnClick(viewModel.playerManager, onNavigateToPlayer)
+            // 焦点节目自动滚入视野：滚轮切到屏外的台时把那行滚出来
+            val listState = rememberLazyListState()
+            RevealCurrentStationOnSwitch(
+                currentStationId = nowPlaying.stationId,
+                stations = stations,
+                listState = listState,
+            )
 
             Column(modifier = m) {
                 if (!showTopBar) {
@@ -154,13 +164,14 @@ fun CategoryScreen(
                     )
                 } else {
                     LazyColumn(
+                        state = listState,
                         contentPadding = PaddingValues(Dimens.ScreenPadding),
                         verticalArrangement = Arrangement.spacedBy(Dimens.ListGap)
                     ) {
                         items(stations, key = { it.id }) { station ->
                             StationListItem(
                                 station = station,
-                                isPlaying = currentStation?.id == station.id && isPlaying,
+                                isCurrent = nowPlaying.matches(station),
                                 isFavorite = uiState.favoriteIds.contains(station.id),
                                 onClick = { onRowClick(station) },
                                 onFavoriteClick = { viewModel.toggleFavorite(station.id) },

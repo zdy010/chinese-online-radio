@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Tag
@@ -36,6 +37,7 @@ import com.radio.chinese.ui.common.LoadingState
 import com.radio.chinese.ui.common.NestedWindowInsets
 import com.radio.chinese.ui.common.StationActionDialog
 import com.radio.chinese.ui.common.carTouchTarget
+import com.radio.chinese.ui.common.RevealCurrentStationOnSwitch
 import com.radio.chinese.ui.common.rememberNowPlaying
 import com.radio.chinese.ui.common.rememberStationRowOnClick
 import com.radio.chinese.ui.home.HomeViewModel
@@ -126,7 +128,15 @@ fun TagScreen(
                     // 点击只跳播放页不起播，与其他电台列表不一致
                     val nowPlaying = rememberNowPlaying(viewModel.playerManager)
                     val onRowClick = rememberStationRowOnClick(viewModel.playerManager, onNavigateToPlayer)
+                    // 焦点节目自动滚入视野：滚轮切到屏外的台时把那行滚出来
+                    val listState = rememberLazyListState()
+                    RevealCurrentStationOnSwitch(
+                        currentStationId = nowPlaying.stationId,
+                        stations = stations,
+                        listState = listState,
+                    )
                     LazyColumn(
+                        state = listState,
                         modifier = modifier.fillMaxSize(),
                         contentPadding = PaddingValues(Dimens.ScreenPadding),
                         verticalArrangement = Arrangement.spacedBy(Dimens.ListGap),
@@ -134,7 +144,7 @@ fun TagScreen(
                         items(stations, key = { it.id }) { station ->
                             StationListItem(
                                 station = station,
-                                isPlaying = nowPlaying.matches(station),
+                                isCurrent = nowPlaying.matches(station),
                                 isFavorite = uiState.favoriteIds.contains(station.id),
                                 onClick = { onRowClick(station) },
                                 onFavoriteClick = { viewModel.toggleFavorite(station.id) },

@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.AccountBalance
@@ -55,9 +56,12 @@ import com.radio.chinese.domain.model.StationFilter
 import com.radio.chinese.domain.model.StationRegion
 import com.radio.chinese.ui.common.EmptyState
 import com.radio.chinese.ui.common.LoadingState
+import com.radio.chinese.ui.common.NowPlayingState
 import com.radio.chinese.ui.common.NestedWindowInsets
 import com.radio.chinese.ui.common.StationActionDialog
 import com.radio.chinese.ui.common.carTouchTarget
+import com.radio.chinese.ui.common.RevealCurrentStationOnSwitch
+import com.radio.chinese.ui.common.rememberNowPlaying
 import com.radio.chinese.ui.common.rememberStationRowOnClick
 import com.radio.chinese.ui.home.HomeUiState
 import com.radio.chinese.ui.home.HomeViewModel
@@ -88,8 +92,8 @@ fun RegionScreen(
     val uiState by viewModel.uiState.collectAsState()
     val buckets by viewModel.regionBuckets.collectAsState()
     val userRegion by viewModel.userRegion.collectAsState()
-    val currentStation by viewModel.playerManager.currentStation.collectAsState()
-    val isPlaying by viewModel.playerManager.isPlaying.collectAsState()
+    // 行高亮统一走 rememberNowPlaying.matches：在放或在缓冲都点亮（切台即亮，不等起播成功）
+    val nowPlaying = rememberNowPlaying(viewModel.playerManager)
     // 与首页同一套行点击语义：点非当前台只起播并留在列表
     val onRowClick = rememberStationRowOnClick(viewModel.playerManager, onNavigateToPlayer)
 
@@ -161,8 +165,7 @@ fun RegionScreen(
                 RegionStationList(
                     bucket = selectedBucket,
                     uiState = uiState,
-                    currentStationId = currentStation?.id,
-                    isPlaying = isPlaying,
+                    nowPlaying = nowPlaying,
                     showBackRow = !showTopBar,
                     onBack = { selectedKey = null },
                     onPlay = { station -> onRowClick(station) },
@@ -329,8 +332,7 @@ private fun RegionBucketRow(bucket: RegionBucket, icon: ImageVector, onClick: ()
 private fun RegionStationList(
     bucket: RegionBucket,
     uiState: HomeUiState,
-    currentStationId: String?,
-    isPlaying: Boolean,
+    nowPlaying: NowPlayingState,
     showBackRow: Boolean,
     onBack: () -> Unit,
     onPlay: (RadioStation) -> Unit,
@@ -362,14 +364,22 @@ private fun RegionStationList(
                 hint = "换个地区看看，或直接搜索台名",
             )
         } else {
+            // 焦点节目自动滚入视野：滚轮切到屏外的台时把那行滚出来
+            val listState = rememberLazyListState()
+            RevealCurrentStationOnSwitch(
+                currentStationId = nowPlaying.stationId,
+                stations = bucket.stations,
+                listState = listState,
+            )
             LazyColumn(
+                state = listState,
                 contentPadding = PaddingValues(Dimens.ScreenPadding),
                 verticalArrangement = Arrangement.spacedBy(Dimens.ListGap),
             ) {
                 items(bucket.stations, key = { it.id }) { station ->
                     StationListItem(
                         station = station,
-                        isPlaying = currentStationId == station.id && isPlaying,
+                        isCurrent = nowPlaying.matches(station),
                         isFavorite = uiState.favoriteIds.contains(station.id),
                         onClick = { onPlay(station) },
                         onFavoriteClick = { onFavorite(station.id) },
