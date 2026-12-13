@@ -13,6 +13,7 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Cloud
 import androidx.compose.material.icons.filled.Folder
@@ -45,6 +46,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.radio.chinese.service.PlayerManager
+import com.radio.chinese.domain.model.IndexQuery
 import com.radio.chinese.ui.common.NestedWindowInsets
 import com.radio.chinese.ui.common.SearchBarRow
 import com.radio.chinese.ui.common.OperaMiniPlayerBar
@@ -187,7 +189,15 @@ fun AudioMainScreen(
             }
             val pagerArea: @Composable (Modifier) -> Unit = { m ->
                 Column(m) {
-                    BrowseSourceHeader(visible = headerVisible, name = headerName)
+                    BrowseSourceHeader(
+                        visible = headerVisible,
+                        name = headerName,
+                        path = uiState.browsePath,
+                        // 搜索结果跳进来的目录 browseHistory 为空但 browsePath 非空，
+                        // browseBack() 在那种情况下回来源列表，所以有路径就该给返回入口。
+                        canGoBack = uiState.browseHistory.isNotEmpty() || uiState.browsePath.isNotEmpty(),
+                        onBack = viewModel::browseBack,
+                    )
                     AudioPagerHost(
                         pagerState = pagerState,
                         playerManager = playerManager,
@@ -271,21 +281,48 @@ fun AudioMainScreen(
     }
 }
 
-/** 浏览态下顶部显示当前音频库名（刷新入口在搜索行右侧）。 */
+/**
+ * 浏览态下顶部显示「来源 > 目录结构」和一个可见的返回上一级按钮。
+ *
+ * 本地页有目录面包屑、网络页以前只有来源名，进子目录播完歌后只能靠系统返回键
+ * （车机上很不直观）。这里直接复用 VM 的 browsePath / browseBack：播放不改这两个
+ * 状态，所以播歌后目录结构仍在；从搜索结果进目录时 history 为空但 path 非空，
+ * 同样给返回按钮，browseBack 会回来源列表。
+ */
 @Composable
-private fun BrowseSourceHeader(visible: Boolean, name: String) {
+private fun BrowseSourceHeader(
+    visible: Boolean,
+    name: String,
+    path: String,
+    canGoBack: Boolean,
+    onBack: () -> Unit,
+) {
     if (!visible || name.isEmpty()) return
-    Text(
-        text = name,
-        style = MaterialTheme.typography.titleSmall,
-        color = MaterialTheme.colorScheme.primary,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-        modifier = Modifier.padding(
-            horizontal = Dimens.ScreenPadding,
-            vertical = Dimens.GapTiny
+    val tail = IndexQuery.breadcrumb(path, "")
+    val crumb = if (tail.isEmpty()) name else "$name > ${tail.replace(" / ", " > ")}"
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = Dimens.ScreenPadding, vertical = Dimens.GapTiny)
+    ) {
+        if (canGoBack) {
+            IconButton(
+                onClick = onBack,
+                modifier = Modifier.size(Dimens.TouchSecondary)
+            ) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "返回上一级目录")
+            }
+        }
+        Text(
+            text = crumb,
+            style = MaterialTheme.typography.titleSmall,
+            color = MaterialTheme.colorScheme.primary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f)
         )
-    )
+    }
 }
 
 /** 四个页签的宿主，手机档与车机档共用。 */

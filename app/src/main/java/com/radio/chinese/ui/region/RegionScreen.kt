@@ -39,6 +39,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -54,6 +55,7 @@ import com.radio.chinese.domain.model.RegionBucket
 import com.radio.chinese.domain.model.RegionSection
 import com.radio.chinese.domain.model.StationFilter
 import com.radio.chinese.domain.model.StationRegion
+import com.radio.chinese.service.PlayerManager
 import com.radio.chinese.ui.common.EmptyState
 import com.radio.chinese.ui.common.LoadingState
 import com.radio.chinese.ui.common.NowPlayingState
@@ -88,6 +90,8 @@ fun RegionScreen(
     viewModel: HomeViewModel = hiltViewModel(),
     showTopBar: Boolean = true,
     searchQuery: String = "",
+    /** Pager 预组合的相邻页不能抢注滚轮切台基准 */
+    isActive: Boolean = true,
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val buckets by viewModel.regionBuckets.collectAsState()
@@ -166,6 +170,8 @@ fun RegionScreen(
                     bucket = selectedBucket,
                     uiState = uiState,
                     nowPlaying = nowPlaying,
+                    playerManager = viewModel.playerManager,
+                    isActive = isActive,
                     showBackRow = !showTopBar,
                     onBack = { selectedKey = null },
                     onPlay = { station -> onRowClick(station) },
@@ -333,6 +339,8 @@ private fun RegionStationList(
     bucket: RegionBucket,
     uiState: HomeUiState,
     nowPlaying: NowPlayingState,
+    playerManager: PlayerManager,
+    isActive: Boolean,
     showBackRow: Boolean,
     onBack: () -> Unit,
     onPlay: (RadioStation) -> Unit,
@@ -364,6 +372,11 @@ private fun RegionStationList(
                 hint = "换个地区看看，或直接搜索台名",
             )
         } else {
+            // 滚轮切台基准 = 当前地区的电台列表；目录未展开（无 bucket）时不注册
+            LaunchedEffect(bucket.stations, isActive) {
+                if (!isActive || bucket.stations.isEmpty()) return@LaunchedEffect
+                playerManager.setSkipBase(bucket.stations)
+            }
             // 焦点节目自动滚入视野：滚轮切到屏外的台时把那行滚出来
             val listState = rememberLazyListState()
             RevealCurrentStationOnSwitch(

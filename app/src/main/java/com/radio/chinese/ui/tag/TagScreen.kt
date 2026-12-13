@@ -22,6 +22,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -116,6 +117,11 @@ fun TagScreen(
 
             else -> {
                 val stations = uiState.stations.filter { current in it.tags }
+                // 标签页是独立路由（不参与 Pager 预组合），直接把该标签下的台注册成切台基准
+                LaunchedEffect(stations) {
+                    if (stations.isEmpty()) return@LaunchedEffect
+                    viewModel.playerManager.setSkipBase(stations)
+                }
                 if (stations.isEmpty()) {
                     EmptyState(
                         icon = Icons.Default.Tag,

@@ -126,10 +126,17 @@ fun FavoritesScreen(
     onNavigateBack: () -> Unit,
     viewModel: FavoritesViewModel = hiltViewModel(),
     showTopBar: Boolean = true,
-    searchQuery: String = ""
+    searchQuery: String = "",
+    /** Pager 预组合的相邻页不能抢注滚轮切台基准 */
+    isActive: Boolean = true,
 ) {
     val uiState by viewModel.uiState.collectAsState()
     val filteredStations = uiState.favoriteStations.filter { searchQuery.isBlank() || it.name.contains(searchQuery, ignoreCase = true) }
+    // 滚轮切台基准 = 当前页可见的收藏子集；空表不注册，清理由 MainScreen 统一做。
+    LaunchedEffect(filteredStations, isActive) {
+        if (!isActive || filteredStations.isEmpty()) return@LaunchedEffect
+        viewModel.playerManager.setSkipBase(filteredStations)
+    }
     // 行高亮统一走 rememberNowPlaying.matches：在放或在缓冲都点亮（切台即亮，不等起播成功）
     val nowPlaying = rememberNowPlaying(viewModel.playerManager)
     // 与首页同一套行点击语义：点非当前台只起播并留在列表

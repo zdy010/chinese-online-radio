@@ -76,12 +76,22 @@ fun HomeScreen(
     onNavigateToFavorites: () -> Unit,
     onNavigateToSettings: () -> Unit,
     viewModel: HomeViewModel = hiltViewModel(),
-    showTopBar: Boolean = true
+    showTopBar: Boolean = true,
+    /** Pager 预组合的相邻页不能抢注滚轮切台基准 */
+    isActive: Boolean = true,
 ) {
     val uiState by viewModel.uiState.collectAsState()
     // EPG 状态改由 RadioPagerHost 通过 LocalEpgInline 提供，这里不再各自订阅
     // 行高亮统一走 rememberNowPlaying.matches：在放或在缓冲都点亮（切台即亮，不等起播成功）
     val nowPlaying = rememberNowPlaying(viewModel.playerManager)
+    // 滚轮切台基准 = 当前页实际可见的列表：选「音乐」分类后滚轮只在音乐台里走。
+    // 以前没有电台页注册，PlayerManager 回落到全量表，切到的台不在过滤列表里 →
+    // 焦点行全灭且 RevealCurrentStationOnSwitch 找不到目标行不滚动（车机实测）。
+    // 与 IptvScreen 同款：只注册，空表跳过，清理由 MainScreen.onNavSelect 负责。
+    LaunchedEffect(uiState.filteredStations, isActive) {
+        if (!isActive || uiState.filteredStations.isEmpty()) return@LaunchedEffect
+        viewModel.playerManager.setSkipBase(uiState.filteredStations)
+    }
     // 长按电台弹出的管理菜单（与节目源管理页同一套交互），方便随时编辑
     var actionStation by remember { mutableStateOf<RadioStation?>(null) }
     // 行点击统一语义：点非当前台只起播并留在列表，点当前台才进播放页

@@ -240,6 +240,7 @@ private fun RadioPagerHost(
         if (staticPage != null) {
             RadioPage(
                 page = staticPage,
+                isActive = true,
                 homeViewModel = homeViewModel,
                 searchQuery = searchQuery,
                 onNavigateToPlayer = onNavigateToPlayer,
@@ -252,6 +253,7 @@ private fun RadioPagerHost(
             HorizontalPager(state = pagerState, modifier = modifier) { page ->
                 RadioPage(
                     page = page,
+                    isActive = page == pagerState.currentPage,
                     homeViewModel = homeViewModel,
                     searchQuery = searchQuery,
                     onNavigateToPlayer = onNavigateToPlayer,
@@ -268,6 +270,8 @@ private fun RadioPagerHost(
 @Composable
 private fun RadioPage(
     page: Int,
+    /** Pager 会预组合相邻页：只有当前活动页可以注册滚轮切台基准 */
+    isActive: Boolean,
     homeViewModel: HomeViewModel,
     searchQuery: String,
     onNavigateToPlayer: (String) -> Unit,
@@ -281,21 +285,22 @@ private fun RadioPage(
             // 页签顺序：0 地区 / 1 全部 / 2 分类 / 3 收藏 / 4 最近。
             // 下面几个跳页回调里的数字必须跟着这份顺序走，加页签时一起改。
             0 -> RegionScreen(
+                isActive = isActive,
                 onNavigateToPlayer = onNavigateToPlayer,
                 viewModel = homeViewModel,
                 showTopBar = false,
                 searchQuery = searchQuery
             )
-            1 -> HomeScreen(showTopBar = false, viewModel = homeViewModel, onNavigateToPlayer = onNavigateToPlayer,
+            1 -> HomeScreen(isActive = isActive, showTopBar = false, viewModel = homeViewModel, onNavigateToPlayer = onNavigateToPlayer,
                 onNavigateToCategory = { onJumpToPage(2) },
                 onNavigateToFavorites = { onJumpToPage(3) },
                 onNavigateToSettings = onNavigateToSettings)
-            2 -> CategoryScreen(showTopBar = false, viewModel = homeViewModel, searchQuery = searchQuery, onNavigateToPlayer = onNavigateToPlayer,
+            2 -> CategoryScreen(isActive = isActive, showTopBar = false, viewModel = homeViewModel, searchQuery = searchQuery, onNavigateToPlayer = onNavigateToPlayer,
                 onNavigateToTag = onNavigateToTag,
                 onNavigateBack = { onJumpToPage(1) })
-            3 -> FavoritesScreen(showTopBar = false, searchQuery = searchQuery, onNavigateToPlayer = onNavigateToPlayer,
+            3 -> FavoritesScreen(isActive = isActive, showTopBar = false, searchQuery = searchQuery, onNavigateToPlayer = onNavigateToPlayer,
                 onNavigateBack = { onJumpToPage(1) })
-            4 -> RadioRecentTab(onNavigateToPlayer = onNavigateToPlayer, searchQuery = searchQuery)
+            4 -> RadioRecentTab(isActive = isActive, onNavigateToPlayer = onNavigateToPlayer, searchQuery = searchQuery)
         }
     }
 }

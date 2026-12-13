@@ -44,7 +44,9 @@ fun CategoryScreen(
     onNavigateToTag: (String?) -> Unit = {},
     viewModel: HomeViewModel = hiltViewModel(),
     showTopBar: Boolean = true,
-    searchQuery: String = ""
+    searchQuery: String = "",
+    /** Pager 预组合的相邻页不能抢注滚轮切台基准 */
+    isActive: Boolean = true,
 ) {
     val uiState by viewModel.uiState.collectAsState()
     // 用 rememberSaveable：页内状态在左右翻页时会重新创建，普通 remember 会把已选分类重置回网格首页
@@ -129,6 +131,11 @@ fun CategoryScreen(
             // （以前这里只比台名，于是分类页搜「豫剧」「英国」都搜不到）
             val stations = com.radio.chinese.domain.model.StationFilter
                 .apply(uiState.stations, selectedCategory, searchQuery)
+            // 滚轮切台跟随当前分类/搜索过滤结果；空表与相邻页不注册，清理由 MainScreen 统一做。
+            LaunchedEffect(stations, isActive) {
+                if (!isActive || stations.isEmpty()) return@LaunchedEffect
+                viewModel.playerManager.setSkipBase(stations)
+            }
             // 行高亮统一走 rememberNowPlaying.matches：在放或在缓冲都点亮（切台即亮，不等起播成功）
             val nowPlaying = rememberNowPlaying(viewModel.playerManager)
             // 与首页同一套行点击语义

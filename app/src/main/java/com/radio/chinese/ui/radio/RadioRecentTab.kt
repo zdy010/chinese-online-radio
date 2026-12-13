@@ -30,10 +30,16 @@ import com.radio.chinese.ui.theme.Dimens
 fun RadioRecentTab(
     onNavigateToPlayer: (String) -> Unit,
     viewModel: HomeViewModel = hiltViewModel(),
-    searchQuery: String = ""
+    searchQuery: String = "",
+    /** Pager 预组合的相邻页不能抢注滚轮切台基准 */
+    isActive: Boolean = true,
 ) {
     val stations by viewModel.recentStations.collectAsState()
     val filtered = stations.filter { searchQuery.isBlank() || it.name.contains(searchQuery, ignoreCase = true) }
+    LaunchedEffect(filtered, isActive) {
+        if (!isActive || filtered.isEmpty()) return@LaunchedEffect
+        viewModel.playerManager.setSkipBase(filtered)
+    }
 
     if (filtered.isEmpty()) {
         // 搜索无结果与真的没有记录是两回事，统一说“暂无最近播放”会让用户以为记录丢了
